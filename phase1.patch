@@ -1,0 +1,74 @@
+diff --git a/launcher/Application.cpp b/launcher/Application.cpp
+--- a/launcher/Application.cpp
++++ b/launcher/Application.cpp
+@@ -795,6 +795,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
+ 
+         // Minecraft offline player name
+         m_settings->registerSetting("LastOfflinePlayerName", "");
++        m_settings->registerSetting("WarnOfflineAccountOnline", true);
+ 
+         // Wrapper command for launch
+         m_settings->registerSetting("WrapperCommand", "");
+diff --git a/launcher/LaunchController.cpp b/launcher/LaunchController.cpp
+--- a/launcher/LaunchController.cpp
++++ b/launcher/LaunchController.cpp
+@@ -60,6 +60,7 @@
+ #include "JavaCommon.h"
+ #include "launch/steps/TextPrint.h"
+ #include "tasks/Task.h"
++#include <QCheckBox>
+ #include "ui/dialogs/ChooseOfflineNameDialog.h"
+ #include "ui/dialogs/ElyLoginDialog.h"
+ 
+@@ -142,6 +143,10 @@ LaunchDecision LaunchController::decideLaunchMode()
+         return LaunchDecision::Continue;
+     }
+ 
++    if (m_accountToUse->accountType() == AccountType::Offline && !confirmOfflineAccountLaunch()) {
++        return LaunchDecision::Abort;
++    }
++
+     const auto* accounts = APPLICATION->accounts();
+     MinecraftAccountPtr accountToCheck = nullptr;
+ 
+@@ -216,6 +221,30 @@ LaunchDecision LaunchController::decideLaunchMode()
+     return LaunchDecision::Abort;
+ }
+ 
++bool LaunchController::confirmOfflineAccountLaunch() const
++{
++    if (!APPLICATION->settings()->get("WarnOfflineAccountOnline").toBool()) {
++        return true;
++    }
++
++    QMessageBox box(m_parentWidget);
++    box.setWindowTitle(tr("Offline account"));
++    box.setIcon(QMessageBox::Warning);
++    box.setText(tr("You are launching with an Offline account.\n\n"
++                   "Servers that require authentication (online-mode servers) will reject you, "
++                   "and your skin will not be synchronized.\n\nContinue anyway?"));
++    auto* dontAskAgain = new QCheckBox(tr("Don't show this warning again"), &box);
++    box.setCheckBox(dontAskAgain);
++    box.setStandardButtons(QMessageBox::Yes | QMessageBox::Cancel);
++    box.setDefaultButton(QMessageBox::Yes);
++
++    const bool proceed = box.exec() == QMessageBox::Yes;
++    if (proceed && dontAskAgain->isChecked()) {
++        APPLICATION->settings()->set("WarnOfflineAccountOnline", false);
++    }
++    return proceed;
++}
++
+ bool LaunchController::askPlayDemo() const
+ {
+     QMessageBox box(m_parentWidget);
+diff --git a/launcher/LaunchController.h b/launcher/LaunchController.h
+--- a/launcher/LaunchController.h
++++ b/launcher/LaunchController.h
+@@ -78,6 +78,7 @@ class LaunchController : public Task {
+     void decideAccount();
+     LaunchDecision decideLaunchMode();
+     bool askPlayDemo() const;
++    bool confirmOfflineAccountLaunch() const;
+     QString askOfflineName(const QString& playerName, bool* ok = nullptr);
+     bool reauthenticateAccount(const MinecraftAccountPtr& account, const QString& reason);
